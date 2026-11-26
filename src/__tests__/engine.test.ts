@@ -154,28 +154,31 @@ describe('engine search', () => {
 describe('never returns an illegal move', () => {
   it('Bentley at a small depth, in random positions of every phase, including removals', () => {
     let checked = 0
+    let illegal = 0
     const rnd = lcg(99)
     randomGames(30, 21, s => {
       if (rnd() < 0.25) {
         const r = searchBest(s, { maxDepth: 2, timeMs: 60_000 })
-        expect(r).not.toBeNull()
-        expect(legal(s, r!.step)).toBe(true)
+        if (!legal(s, r?.step)) illegal++
         checked++
       }
     })
+    expect(illegal).toBe(0)
     expect(checked).toBeGreaterThan(300)
   })
 
   it('Coop and Bella return legal moves', () => {
     let checked = 0
+    let illegal = 0
     const rnd = lcg(5)
     randomGames(12, 33, s => {
       if (rnd() < 0.3) {
-        expect(legal(s, getAIMove(s, s.currentPlayer, 'medium'))).toBe(true)
-        expect(legal(s, getAIMove(s, s.currentPlayer, 'easy'))).toBe(true)
+        if (!legal(s, getAIMove(s, s.currentPlayer, 'medium'))) illegal++
+        if (!legal(s, getAIMove(s, s.currentPlayer, 'easy'))) illegal++
         checked++
       }
     })
+    expect(illegal).toBe(0)
     expect(checked).toBeGreaterThan(100)
   })
 

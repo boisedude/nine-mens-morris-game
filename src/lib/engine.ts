@@ -502,8 +502,8 @@ function ttStore(lo: number, hi: number, depth: number, flag: number, score: num
 // ---------------------------------------------------------------------------
 // Search
 
-class Timeout {}
-const TIMEOUT = new Timeout()
+// Thrown to unwind the search when the deadline passes; compared by identity
+const TIMEOUT = Symbol('search timeout')
 
 let nodes = 0
 let deadline = Infinity

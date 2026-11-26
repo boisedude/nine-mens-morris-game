@@ -18,6 +18,7 @@ describe('hard AI', () => {
   it('keeps to its time budget in every placement position, and answers legally', () => {
     let s: GameState = createInitialGameState('pvc', 'hard')
     let worst = 0
+    let illegal = 0
     let plies = 0
     while (s.status === 'playing' && plies < 24) {
       let move
@@ -25,7 +26,7 @@ describe('hard AI', () => {
         const t = Date.now()
         move = getAIMove(s, 2, 'hard', { timeMs: 100 })!
         worst = Math.max(worst, Date.now() - t)
-        expect(isValidMove(s, move)).toBe(true)
+        if (!isValidMove(s, move)) illegal++
       } else {
         const all = getAllValidMoves(s)
         move = all[Math.floor(Math.random() * all.length)]
@@ -33,6 +34,7 @@ describe('hard AI', () => {
       s = makeMove(s, move)
       plies++
     }
+    expect(illegal).toBe(0)
     expect(worst).toBeLessThan(500)
   })
 

@@ -96,10 +96,8 @@ describe('aiStrategies', () => {
       // The function will recalculate valid moves from state
       // In initial state, there are always placement moves available
       // So it should return a move, not null
-      if (state.player2PiecesInHand > 0) {
-        // Placement phase - moves should be found
-        expect(move).not.toBeNull()
-      }
+      expect(state.player2PiecesInHand).toBeGreaterThan(0)
+      expect(move).not.toBeNull()
     })
 
     it('should return the only move when there is exactly one valid move', () => {
@@ -114,20 +112,18 @@ describe('aiStrategies', () => {
 
       // a7 is adjacent to d7 (blocked) and a4 (blocked), so no moves...
       // Actually let's create a better scenario
+      // c5 has two neighbours, d5 and c4; with d5 taken the only move is c5 to c4
       const state2 = createTestState([
         { nodeId: 'c5', player: 2 },
         { nodeId: 'd5', player: 1 },
-        { nodeId: 'c4', player: 1 },
       ], 2, 0, 0)
       state2.player2PiecesOnBoard = 4
       state2.phase = 'movement'
       state2.validMoves = getAllValidMoves(state2)
 
-      // If there's only one move available
-      if (state2.validMoves.length === 1) {
-        const move = getAIMove(state2, 2, 'hard', FAST)
-        expect(move).toEqual(state2.validMoves[0])
-      }
+      expect(state2.validMoves).toHaveLength(1)
+      const move = getAIMove(state2, 2, 'hard', FAST)
+      expect(move).toEqual(state2.validMoves[0])
     })
   })
 
@@ -293,12 +289,12 @@ describe('aiStrategies', () => {
       const move = getAIMove(state, 2, 'hard', FAST)
 
       expect(move).not.toBeNull()
-      if (move!.from === 'g4' && move!.to === 'g7') {
-        // Verify it forms a mill
-        const newBoard = applyMove(state.board, move!, 2)
-        const mill = checkMillFormed(newBoard, 'g7', 2)
-        expect(mill).not.toBeNull()
-      }
+      // If it played g4 to g7, that move forms a mill
+      const formsMill =
+        move!.from === 'g4' && move!.to === 'g7'
+          ? checkMillFormed(applyMove(state.board, move!, 2), 'g7', 2) !== null
+          : true
+      expect(formsMill).toBe(true)
     })
   })
 
@@ -364,16 +360,12 @@ describe('aiStrategies', () => {
 
       // Verify the move can complete a mill (any piece to g7)
       // The AI might choose any of its 3 pieces to move
-      const formsMillAtG7 = move!.to === 'g7'
-      if (formsMillAtG7) {
-        const newBoard = applyMove(state.board, move!, 2)
-        const mill = checkMillFormed(newBoard, 'g7', 2)
-        expect(mill).not.toBeNull()
-      } else {
-        // AI made a valid move, just not the one we expected
-        // This is acceptable as the AI may have other priorities
-        expect(state.validMoves.some(vm => vm.from === move!.from && vm.to === move!.to)).toBe(true)
-      }
+      // Either it completes the mill at g7 or it makes another legal move
+      const ok =
+        move!.to === 'g7'
+          ? checkMillFormed(applyMove(state.board, move!, 2), 'g7', 2) !== null
+          : state.validMoves.some(vm => vm.from === move!.from && vm.to === move!.to)
+      expect(ok).toBe(true)
     })
   })
 
@@ -582,11 +574,11 @@ describe('aiStrategies', () => {
       expect(isValidMove).toBe(true)
 
       // If it chose g7, verify it forms a mill
-      if (move!.to === 'g7') {
-        const newBoard = applyMove(state.board, move!, 2)
-        const mill = checkMillFormed(newBoard, 'g7', 2)
-        expect(mill).not.toBeNull()
-      }
+      const formsMill =
+        move!.to === 'g7'
+          ? checkMillFormed(applyMove(state.board, move!, 2), 'g7', 2) !== null
+          : true
+      expect(formsMill).toBe(true)
     })
   })
 

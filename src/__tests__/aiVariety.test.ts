@@ -2,18 +2,20 @@ import { createInitialGameState, makeMove, getAllValidMoves, isValidMove } from 
 import { getAIMove } from '@/lib/aiStrategies'
 import type { GameState } from '@/types/morris.types'
 
+const FAST = { maxDepth: 4, timeMs: 10_000 }
+
 describe('hard AI', () => {
   it('does not always give the same reply to the same position', () => {
     // The player opens; Bentley's first placement should vary between games
     const opened = makeMove(createInitialGameState('pvc', 'hard'), { from: null, to: 'a1' })
     const replies = new Set<string>()
     for (let i = 0; i < 12; i++) {
-      replies.add(getAIMove(opened, 2, 'hard')!.to)
+      replies.add(getAIMove(opened, 2, 'hard', FAST)!.to)
     }
     expect(replies.size).toBeGreaterThan(1)
-  }, 60000)
+  })
 
-  it('answers within a few seconds in every placement position, and legally', () => {
+  it('keeps to its time budget in every placement position, and answers legally', () => {
     let s: GameState = createInitialGameState('pvc', 'hard')
     let worst = 0
     let plies = 0
@@ -21,7 +23,7 @@ describe('hard AI', () => {
       let move
       if (s.currentPlayer === 2) {
         const t = Date.now()
-        move = getAIMove(s, 2, 'hard')!
+        move = getAIMove(s, 2, 'hard', { timeMs: 100 })!
         worst = Math.max(worst, Date.now() - t)
         expect(isValidMove(s, move)).toBe(true)
       } else {
@@ -31,8 +33,8 @@ describe('hard AI', () => {
       s = makeMove(s, move)
       plies++
     }
-    expect(worst).toBeLessThan(2500)
-  }, 60000)
+    expect(worst).toBeLessThan(500)
+  })
 
   it('still takes a mill that wins material when one is available', () => {
     const s = createInitialGameState('pvc', 'hard')
@@ -45,7 +47,7 @@ describe('hard AI', () => {
     s.player2PiecesOnBoard = 2
     s.validMoves = getAllValidMoves(s)
     for (let i = 0; i < 5; i++) {
-      expect(getAIMove(s, 2, 'hard')!.to).toBe('a7')
+      expect(getAIMove(s, 2, 'hard', FAST)!.to).toBe('a7')
     }
   })
 })

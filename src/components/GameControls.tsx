@@ -12,6 +12,8 @@ interface GameControlsProps {
   onShowTutorial: () => void
   onUndo?: () => void
   canUndo?: boolean
+  onHint?: () => void
+  canHint?: boolean
   disabled?: boolean
 }
 
@@ -21,6 +23,8 @@ export const GameControls = memo(function GameControls({
   onShowTutorial,
   onUndo,
   canUndo = false,
+  onHint,
+  canHint = false,
   disabled = false,
 }: GameControlsProps) {
   return (
@@ -38,6 +42,18 @@ export const GameControls = memo(function GameControls({
           title="Undo (U)"
         >
           Undo
+        </Button>
+      )}
+
+      {onHint && (
+        <Button
+          onClick={onHint}
+          disabled={!canHint}
+          variant="outline"
+          className="h-11 px-5"
+          aria-label="Hint: suggest a move"
+        >
+          Hint
         </Button>
       )}
 

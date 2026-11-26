@@ -23,6 +23,7 @@ interface BoardProps {
   isRemovable: (nodeId: NodeId) => boolean
   isInLastMill: (nodeId: NodeId) => boolean
   lastFormedMill?: MillPattern
+  hintNodes?: NodeId[]
   disabled?: boolean
 }
 
@@ -34,6 +35,7 @@ export const Board = memo(function Board({
   isRemovable,
   isInLastMill,
   lastFormedMill,
+  hintNodes = [],
   disabled = false,
 }: BoardProps) {
   // Check if a connection is part of the last formed mill
@@ -90,6 +92,7 @@ export const Board = memo(function Board({
               isSelected={!disabled && isNodeSelected(node.id)}
               isRemovable={!disabled && isRemovable(node.id)}
               isInMill={isInLastMill(node.id)}
+              isHint={hintNodes.includes(node.id)}
               disabled={disabled}
             />
           ))}

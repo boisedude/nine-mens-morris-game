@@ -5,12 +5,13 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import type { GameState, Difficulty, NodeId, ValidMove, GameStateSnapshot } from '@/types/morris.types'
+import type { EngineMove } from '@/lib/engine'
 import {
   createInitialGameState,
   makeMove,
   isValidMove,
 } from '@/lib/morrisRules'
-import { requestAIMove } from '@/lib/aiClient'
+import { requestAIMove, requestHint } from '@/lib/aiClient'
 import { TIMING } from '@/lib/constants'
 
 /**
@@ -36,6 +37,19 @@ function createSnapshot(state: GameState): GameStateSnapshot {
   }
 }
 
+/** A suggested move, tied to the exact state it was computed for */
+interface Hint {
+  state: GameState
+  move: EngineMove
+}
+
+/** "Hint: d6 to d5", "Hint: place at d6, then remove a1", "Hint: remove a1" */
+export function describeHint(move: EngineMove): string {
+  if (move.to === null) return `Hint: remove ${move.remove}`
+  const step = move.from === null ? `place at ${move.to}` : `${move.from} to ${move.to}`
+  return `Hint: ${step}${move.remove ? `, then remove ${move.remove}` : ''}`
+}
+
 export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') {
   const [gameState, setGameState] = useState<GameState>(() =>
     createInitialGameState('pvc', initialDifficulty)
@@ -44,6 +58,8 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
   const [isAnimating, setIsAnimating] = useState(false)
   const [highlightedNodes, setHighlightedNodes] = useState<NodeId[]>([])
   const [isAIThinking, setIsAIThinking] = useState(false)
+  const [hint, setHint] = useState<Hint | null>(null)
+  const [isHintLoading, setIsHintLoading] = useState(false)
 
   const aiMoveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const animationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -93,6 +109,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
         // Use ref to get current game state to avoid stale closure
         const currentGameState = gameStateRef.current
         const generation = aiGenerationRef.current
+        const startedAt = Date.now()
         aiSearchingRef.current = true
 
         const fail = () => {
@@ -108,6 +125,9 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
             if (aiMove) {
               setIsAnimating(true)
 
+              // A reply never lands instantly, however quick the search was
+              const minThink = currentGameState.mustRemovePiece ? TIMING.AI_MIN_THINK_REMOVAL : TIMING.AI_MIN_THINK
+              const thinkLeft = Math.max(0, minThink - (Date.now() - startedAt))
               animationTimeoutRef.current = setTimeout(() => {
                 setGameState(prevState => {
                   try {
@@ -120,7 +140,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
                 setIsAIThinking(false)
                 animationTimeoutRef.current = null
                 aiMoveScheduledRef.current = false
-              }, TIMING.MOVE_ANIMATION_DELAY)
+              }, thinkLeft + TIMING.AI_REPLY_DELAY)
             } else {
               setIsAIThinking(false)
               aiMoveScheduledRef.current = false
@@ -132,7 +152,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
             fail()
           }
         )
-      }, TIMING.AI_MOVE_DELAY)
+      }, 0)
     }
 
     return () => {
@@ -177,6 +197,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
           setIsAnimating(true)
           setSelectedNode(null)
           setHighlightedNodes([])
+          setHint(null)
 
           animationTimeoutRef.current = setTimeout(() => {
             // Refs are read and cleared here, not inside a state updater (StrictMode double-invokes those)
@@ -208,6 +229,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
             setIsAnimating(true)
             setSelectedNode(null)
             setHighlightedNodes([])
+            setHint(null)
 
             // Save snapshot before the move
             const snapshot = createSnapshot(gameState)
@@ -255,6 +277,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
           setIsAnimating(true)
           setSelectedNode(null)
           setHighlightedNodes([])
+          setHint(null)
 
           // Save snapshot before the move
           const snapshot = createSnapshot(gameState)
@@ -309,6 +332,8 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
     pendingUndoSnapshotRef.current = null
 
     setGameState(createInitialGameState('pvc', difficulty ?? gameState.difficulty))
+    setHint(null)
+    setIsHintLoading(false)
     setSelectedNode(null)
     setHighlightedNodes([])
     setIsAnimating(false)
@@ -408,6 +433,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
     // Clear any pending state
     setSelectedNode(null)
     setHighlightedNodes([])
+    setHint(null)
     pendingUndoSnapshotRef.current = null
     aiGenerationRef.current++
 
@@ -464,8 +490,47 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
     })
   }, [canUndo])
 
+  const canHint =
+    gameState.status === 'playing' &&
+    gameState.mode === 'pvc' &&
+    gameState.currentPlayer === 1 &&
+    !isAnimating &&
+    !isAIThinking &&
+    !isHintLoading
+
+  /** Asks Bentley's engine for the human's best move and marks it on the board */
+  const showHint = useCallback(() => {
+    if (!canHint) return
+    const forState = gameStateRef.current
+    setIsHintLoading(true)
+    requestHint(forState).then(
+      move => {
+        setIsHintLoading(false)
+        // Dropped if the position changed while the search ran
+        if (move && gameStateRef.current === forState) setHint({ state: forState, move })
+      },
+      () => setIsHintLoading(false)
+    )
+  }, [canHint])
+
+  // A hint only shows for the position it was computed for, so moving, undoing
+  // and starting a new game all clear it
+  const activeHint = hint && hint.state === gameState ? hint.move : null
+  const hintNodes: NodeId[] = activeHint
+    ? activeHint.to === null
+      ? [activeHint.remove!]
+      : activeHint.from
+        ? [activeHint.from, activeHint.to]
+        : [activeHint.to]
+    : []
+
   return {
     gameState,
+    canHint,
+    isHintLoading,
+    showHint,
+    hintNodes,
+    hintText: activeHint ? describeHint(activeHint) : '',
     selectedNode,
     isAnimating,
     isAIThinking,

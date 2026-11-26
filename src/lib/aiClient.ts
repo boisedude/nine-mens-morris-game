@@ -1,24 +1,32 @@
 /**
- * Promise API over the AI web worker. Falls back to a synchronous call when
- * Workers are unavailable or the worker fails.
+ * Promise API over the AI web worker. Falls back to a synchronous call with a
+ * much smaller search budget when Workers are unavailable or the worker fails.
  */
 import type { GameState, Difficulty, Player, ValidMove } from '@/types/morris.types'
-import { getAIMove } from '@/lib/aiStrategies'
+import { getAIMove, getHint, FALLBACK_TIME_MS, HINT_TIME_MS } from '@/lib/aiStrategies'
+import type { EngineMove } from '@/lib/engine'
 
-export type AIRequest = {
-  id: number
-  kind: 'getAIMove'
-  args: [GameState, Player, Difficulty]
-}
+export type AIRequest =
+  | { id: number; kind: 'getAIMove'; args: [GameState, Player, Difficulty] }
+  | { id: number; kind: 'getHint'; args: [GameState, number] }
 
-export type AIResponse = { id: number; result?: ValidMove | null; error?: string }
+export type AIResult = ValidMove | EngineMove | null
+export type AIResponse = { id: number; result?: AIResult; error?: string }
 
-type Pending = { resolve: (m: ValidMove | null) => void; fallback: () => ValidMove | null }
+type Pending = { resolve: (m: AIResult) => void; fallback: () => AIResult }
 
 let worker: Worker | null = null
 let workerBroken = false
 let nextId = 1
 const pending = new Map<number, Pending>()
+
+function settle(p: Pending) {
+  try {
+    p.resolve(p.fallback())
+  } catch {
+    p.resolve(null)
+  }
+}
 
 function failAll() {
   workerBroken = true
@@ -26,13 +34,7 @@ function failAll() {
   worker = null
   const all = [...pending.values()]
   pending.clear()
-  for (const p of all) {
-    try {
-      p.resolve(p.fallback())
-    } catch {
-      p.resolve(null)
-    }
-  }
+  for (const p of all) settle(p)
 }
 
 function getWorker(): Worker | null {
@@ -44,15 +46,8 @@ function getWorker(): Worker | null {
       const p = pending.get(e.data.id)
       if (!p) return
       pending.delete(e.data.id)
-      if (e.data.error !== undefined) {
-        try {
-          p.resolve(p.fallback())
-        } catch {
-          p.resolve(null)
-        }
-      } else {
-        p.resolve(e.data.result ?? null)
-      }
+      if (e.data.error !== undefined) settle(p)
+      else p.resolve(e.data.result ?? null)
     }
     w.onerror = failAll
     w.onmessageerror = failAll
@@ -64,8 +59,7 @@ function getWorker(): Worker | null {
   }
 }
 
-export function requestAIMove(state: GameState, player: Player, difficulty: Difficulty): Promise<ValidMove | null> {
-  const fallback = () => getAIMove(state, player, difficulty)
+function request(req: Omit<AIRequest, 'id'>, fallback: () => AIResult): Promise<AIResult> {
   const w = getWorker()
   if (!w) {
     try {
@@ -76,14 +70,9 @@ export function requestAIMove(state: GameState, player: Player, difficulty: Diff
   }
   return new Promise((resolve, reject) => {
     const id = nextId++
-    pending.set(id, {
-      resolve,
-      fallback,
-    })
+    pending.set(id, { resolve, fallback })
     try {
-      // History is not needed by the search and is the heaviest part to clone
-      const req: AIRequest = { id, kind: 'getAIMove', args: [{ ...state, undoHistory: [] }, player, difficulty] }
-      w.postMessage(req)
+      w.postMessage({ ...req, id } as AIRequest)
     } catch (e) {
       pending.delete(id)
       workerBroken = true
@@ -94,4 +83,22 @@ export function requestAIMove(state: GameState, player: Player, difficulty: Diff
       }
     }
   })
+}
+
+// History is not needed by the search and is the heaviest part to clone
+const forWorker = (state: GameState): GameState => ({ ...state, undoHistory: [] })
+
+export function requestAIMove(state: GameState, player: Player, difficulty: Difficulty): Promise<ValidMove | null> {
+  return request(
+    { kind: 'getAIMove', args: [forWorker(state), player, difficulty] },
+    () => getAIMove(state, player, difficulty, { timeMs: FALLBACK_TIME_MS })
+  ) as Promise<ValidMove | null>
+}
+
+/** Bentley's choice for the side to move, searched for about HINT_TIME_MS */
+export function requestHint(state: GameState): Promise<EngineMove | null> {
+  return request(
+    { kind: 'getHint', args: [forWorker(state), HINT_TIME_MS] },
+    () => getHint(state, FALLBACK_TIME_MS)
+  ) as Promise<EngineMove | null>
 }

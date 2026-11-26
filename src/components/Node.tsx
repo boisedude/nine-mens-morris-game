@@ -17,6 +17,7 @@ interface NodeProps {
   isSelected: boolean
   isRemovable: boolean
   isInMill: boolean
+  isHint?: boolean
   disabled: boolean
 }
 
@@ -31,6 +32,7 @@ export const Node = memo(function Node({
   isSelected,
   isRemovable,
   isInMill,
+  isHint = false,
   disabled,
 }: NodeProps) {
   const [isHovered, setIsHovered] = useState(false)
@@ -55,6 +57,7 @@ export const Node = memo(function Node({
     : isHighlighted
       ? `${id}: valid move destination`
       : `${id}: empty`
+  const fullLabel = isHint ? `${nodeLabel}, hint` : nodeLabel
 
   const isClickable = !disabled && (piece !== null || isHighlighted || isRemovable)
 
@@ -74,7 +77,7 @@ export const Node = memo(function Node({
       }}
       className="outline-none"
       role="button"
-      aria-label={nodeLabel}
+      aria-label={fullLabel}
       aria-pressed={isSelected}
       tabIndex={isClickable ? 0 : -1}
     >
@@ -103,6 +106,9 @@ export const Node = memo(function Node({
           strokeWidth={isSelected ? 3 : 2}
         />
       )}
+
+      {/* Hint: a wider static ring outside the others */}
+      {isHint && <circle r={NODE_RADIUS + 5} fill="none" className="morris-hint-ring" />}
 
       {/* Mill: thin ring around each piece in the last mill */}
       {isInMill && piece && !isSelected && !isRemovable && (

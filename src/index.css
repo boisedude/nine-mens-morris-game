@@ -52,3 +52,9 @@
     animation: piece-drop 0.3s ease-out;
   }
 }
+
+/* Hint: the engine's suggested move, a static sagebrush ring */
+.morris-hint-ring {
+  stroke: hsl(var(--primary));
+  stroke-width: 2.5;
+}

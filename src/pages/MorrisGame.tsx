@@ -48,6 +48,10 @@ export function MorrisGame() {
     isInLastMill,
     canUndo,
     undoMove,
+    canHint,
+    showHint,
+    hintNodes,
+    hintText,
   } = useNineMensMorrisGame(initialDifficulty)
 
   const { character, changeCharacter } = useCharacterSelection(initialDifficulty)
@@ -303,6 +307,7 @@ export function MorrisGame() {
             isRemovable={isRemovable}
             isInLastMill={isInLastMill}
             lastFormedMill={gameState.lastFormedMill}
+            hintNodes={hintNodes}
             disabled={isAnimating || gameState.status !== 'playing'}
           />
         </div>
@@ -313,8 +318,13 @@ export function MorrisGame() {
           onShowTutorial={() => setShowTutorial(true)}
           onUndo={undoMove}
           canUndo={canUndo()}
+          onHint={showHint}
+          canHint={canHint}
           disabled={isAnimating || isAIThinking}
         />
+        <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite" data-testid="hint-text">
+          {hintText}
+        </p>
       </main>
 
       {pendingDifficulty && (

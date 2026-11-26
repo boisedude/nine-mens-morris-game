@@ -1,140 +1,44 @@
 /**
- * Nine Men's Morris Piece Component
- * Renders premium game pieces with realistic stone/wood textures and animations
+ * A turned disc, drawn in SVG around (0, 0): a contact shadow on the wood, a body
+ * lit from above, a rim, and one turned groove. The gradients live in the board's
+ * <defs> (see BoardDefs in Board.tsx).
  */
 
-import { memo, useEffect, useState } from 'react'
 import type { Player } from '@/types/morris.types'
-import { cn } from '@/lib/utils'
-import { getPieceStyle } from '@/lib/pieceStyles'
 
-interface PieceProps {
-  player: Player
-  isSelected: boolean
-  isRemovable: boolean
-  isInMill: boolean
-}
+/** Drawn radius in board units (the board is 400 units square) */
+export const PIECE_RADIUS = 20
 
-export const Piece = memo(function Piece({ player, isSelected, isRemovable, isInMill }: PieceProps) {
-  const [isNew, setIsNew] = useState(true)
-
-  const pieceLabel = `${player === 1 ? 'White' : 'Black'} piece${isSelected ? ', selected' : ''}${isRemovable ? ', can be removed' : ''}${isInMill ? ', part of mill' : ''}`
-
-  // Handle piece placement animation
-  useEffect(() => {
-    const timer = setTimeout(() => setIsNew(false), 400)
-    return () => clearTimeout(timer)
-  }, [])
-
-  // Get shared piece style
-  const pieceStyle = getPieceStyle(player)
-
-  const ring = isSelected
-    ? '0 0 0 3px #b5ca9b'
-    : isRemovable
-      ? '0 0 0 2px #b5ca9b'
-      : isInMill
-        ? '0 0 0 1px #b5ca9b'
-        : ''
-
-  const combinedBoxShadow = [pieceStyle.boxShadow, ring].filter(Boolean).join(', ')
-
+export function Piece({ player }: { player: Player }) {
+  const r = PIECE_RADIUS
+  const ivory = player === 1
   return (
-    <div
-      className={cn(
-        // Base classes
-        'h-[30px] w-[30px] shrink-0 rounded-full relative',
-        // Animation classes
-        isNew && 'animate-piece-drop',
-        isSelected && 'z-10',
-        isRemovable && 'cursor-pointer'
-      )}
-      style={{
-        ...pieceStyle,
-        boxShadow: combinedBoxShadow,
-        transform: isSelected ? 'scale(1.1)' : isRemovable ? 'scale(1.05)' : 'scale(1)',
-        transition: 'transform 0.2s ease-out, box-shadow 0.2s ease-out',
-      }}
-      role="img"
-      aria-label={pieceLabel}
-    >
-      {/* Subtle wood grain texture overlay for white pieces */}
-      {player === 1 && (
-        <div
-          className="absolute inset-0 rounded-full opacity-10 pointer-events-none"
-          style={{
-            background: `
-              repeating-linear-gradient(
-                85deg,
-                transparent 0px,
-                transparent 3px,
-                rgba(139, 90, 43, 0.15) 3px,
-                rgba(139, 90, 43, 0.15) 4px
-              )
-            `,
-          }}
-        />
-      )}
-
-      {/* Subtle texture for black pieces */}
-      {player === 2 && (
-        <div
-          className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
-          style={{
-            background: `
-              radial-gradient(
-                circle at 20% 20%,
-                rgba(255, 255, 255, 0.05) 0%,
-                transparent 50%
-              )
-            `,
-          }}
-        />
-      )}
-
-      {/* Highlight shine spot */}
-      <div
-        className="absolute rounded-full pointer-events-none"
-        style={{
-          top: '15%',
-          left: '20%',
-          width: '30%',
-          height: '20%',
-          background: player === 1
-            ? 'radial-gradient(ellipse, rgba(255,255,255,0.8) 0%, transparent 70%)'
-            : 'radial-gradient(ellipse, rgba(255,255,255,0.15) 0%, transparent 70%)',
-        }}
+    <>
+      <ellipse cx={0.6} cy={2.6} rx={r + 2.5} ry={r + 1.5} fill="url(#morris-contact)" />
+      <circle
+        r={r}
+        fill={ivory ? 'url(#morris-ivory)' : 'url(#morris-charcoal)'}
+        stroke={ivory ? '#a6977a' : '#8b939a'}
+        strokeWidth={ivory ? 1.1 : 1.3}
       />
-
-      {/* X icon overlay for removable pieces - colorblind accessible indicator */}
-      {isRemovable && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div
-            className="rounded-full p-1"
-            style={{
-              background: 'rgba(0, 0, 0, 0.25)',
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5"
-              stroke={player === 1 ? '#3d2a18' : '#e6ebe8'}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-              fill="none"
-              style={{
-                filter: player === 1
-                  ? 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))'
-                  : 'drop-shadow(0 1px 2px rgba(0,0,0,0.5))',
-              }}
-            >
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
-          </div>
-        </div>
-      )}
-
-    </div>
+      {/* Turned groove: a dark cut with a lit lower edge */}
+      <circle r={r * 0.62} fill="none" stroke={ivory ? 'rgba(120, 98, 62, 0.4)' : 'rgba(0, 0, 0, 0.45)'} strokeWidth={1.1} />
+      <circle
+        r={r * 0.62}
+        cy={0.9}
+        fill="none"
+        stroke={ivory ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.12)'}
+        strokeWidth={0.7}
+      />
+      {/* Light from above */}
+      <ellipse
+        cx={-r * 0.22}
+        cy={-r * 0.5}
+        rx={r * 0.5}
+        ry={r * 0.24}
+        fill="#ffffff"
+        opacity={ivory ? 0.45 : 0.1}
+      />
+    </>
   )
-})
+}

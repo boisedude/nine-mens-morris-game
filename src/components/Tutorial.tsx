@@ -36,13 +36,13 @@ function getSteps(opponent: string): TutorialStep[] {
       title: 'Placing pieces',
       description:
         'The game starts with a placement phase. Take turns putting one piece at a time on any empty point until all nine of each colour are down.',
-      tip: 'Pieces still in hand show under your count above the board.',
+      tip: 'The small discs under each name above the board are the pieces still in hand.',
     },
     {
       title: 'Forming a mill',
       description:
         'Three of your pieces in a straight line along a side of a square, or across the middle of a side, make a mill. Each time you form one you remove an opposing piece.',
-      tip: 'Pieces already in a mill are safe unless every opposing piece is in a mill.',
+      tip: 'A standing mill shows its line in brass. Pieces in a mill are safe unless every opposing piece is in one; the pieces you can take get a red ring.',
     },
     {
       title: 'Moving pieces',
@@ -52,7 +52,7 @@ function getSteps(opponent: string): TutorialStep[] {
     {
       title: 'Flying',
       description: `When you are down to three pieces you may move any piece to any empty point. ${opponent} gets the same power at three pieces.`,
-      tip: 'Click "How to play" any time to see this again.',
+      tip: 'How to play is in the More menu whenever you want it again.',
     },
   ]
 }

@@ -102,7 +102,6 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
       !aiMoveScheduledRef.current
     ) {
       aiMoveScheduledRef.current = true
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsAIThinking(true)
 
       aiMoveTimeoutRef.current = setTimeout(() => {
@@ -125,7 +124,8 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
             if (aiMove) {
               setIsAnimating(true)
 
-              // A reply never lands instantly, however quick the search was
+              // A reply never lands instantly, however quick the search was; the
+              // search time counts toward the pause, nothing is added on top of it
               const minThink = currentGameState.mustRemovePiece ? TIMING.AI_MIN_THINK_REMOVAL : TIMING.AI_MIN_THINK
               const thinkLeft = Math.max(0, minThink - (Date.now() - startedAt))
               animationTimeoutRef.current = setTimeout(() => {
@@ -140,7 +140,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
                 setIsAIThinking(false)
                 animationTimeoutRef.current = null
                 aiMoveScheduledRef.current = false
-              }, thinkLeft + TIMING.AI_REPLY_DELAY)
+              }, thinkLeft)
             } else {
               setIsAIThinking(false)
               aiMoveScheduledRef.current = false
@@ -180,7 +180,41 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
   ])
 
   /**
-   * Handles clicking on a node
+   * Applies one of the human's moves at once: the board shows the new position
+   * immediately and the piece animates into it there.
+   */
+  const commitMove = useCallback((move: ValidMove) => {
+    const prevState = gameStateRef.current
+    let newState: GameState
+    try {
+      newState = makeMove(prevState, move)
+    } catch {
+      return // Illegal move: keep the current state
+    }
+    setSelectedNode(null)
+    setHighlightedNodes([])
+    setHint(null)
+
+    if (prevState.mustRemovePiece) {
+      // The removal completes a mill move: one undo step covers both
+      const snapshot = pendingUndoSnapshotRef.current
+      pendingUndoSnapshotRef.current = null
+      newState = snapshot ? { ...newState, undoHistory: [...prevState.undoHistory, snapshot] } : newState
+    } else {
+      const snapshot = createSnapshot(prevState)
+      if (newState.mustRemovePiece) {
+        // Mill formed: keep the snapshot until the removal completes
+        pendingUndoSnapshotRef.current = snapshot
+      } else {
+        newState = { ...newState, undoHistory: [...prevState.undoHistory, snapshot] }
+      }
+    }
+    gameStateRef.current = newState
+    setGameState(newState)
+  }, [])
+
+  /**
+   * Handles activating a node (tap, click, drop or keyboard)
    */
   const handleNodeClick = useCallback(
     (nodeId: NodeId) => {
@@ -193,31 +227,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
       // If we must remove an opponent's piece (part of a mill action)
       if (gameState.mustRemovePiece) {
         const move: ValidMove = { from: null, to: nodeId }
-        if (isValidMove(gameState, move)) {
-          setIsAnimating(true)
-          setSelectedNode(null)
-          setHighlightedNodes([])
-          setHint(null)
-
-          animationTimeoutRef.current = setTimeout(() => {
-            // Refs are read and cleared here, not inside a state updater (StrictMode double-invokes those)
-            const snapshot = pendingUndoSnapshotRef.current
-            pendingUndoSnapshotRef.current = null
-            const prevState = gameStateRef.current
-            try {
-              const newState = makeMove(prevState, move)
-              setGameState(
-                snapshot
-                  ? { ...newState, undoHistory: [...prevState.undoHistory, snapshot] }
-                  : newState
-              )
-            } catch {
-              // Illegal move: keep the current state
-            }
-            setIsAnimating(false)
-            animationTimeoutRef.current = null
-          }, TIMING.MOVE_ANIMATION_DELAY)
-        }
+        if (isValidMove(gameState, move)) commitMove(move)
         return
       }
 
@@ -225,33 +235,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
       if (gameState.phase === 'placement') {
         if (piece === null) {
           const move: ValidMove = { from: null, to: nodeId }
-          if (isValidMove(gameState, move)) {
-            setIsAnimating(true)
-            setSelectedNode(null)
-            setHighlightedNodes([])
-            setHint(null)
-
-            // Save snapshot before the move
-            const snapshot = createSnapshot(gameState)
-
-            animationTimeoutRef.current = setTimeout(() => {
-              const prevState = gameStateRef.current
-              try {
-                const newState = makeMove(prevState, move)
-                if (newState.mustRemovePiece) {
-                  // Mill formed: keep the snapshot until the removal completes
-                  pendingUndoSnapshotRef.current = snapshot
-                  setGameState(newState)
-                } else {
-                  setGameState({ ...newState, undoHistory: [...prevState.undoHistory, snapshot] })
-                }
-              } catch {
-                // Illegal move: keep the current state
-              }
-              setIsAnimating(false)
-              animationTimeoutRef.current = null
-            }, TIMING.MOVE_ANIMATION_DELAY)
-          }
+          if (isValidMove(gameState, move)) commitMove(move)
         }
         return
       }
@@ -274,31 +258,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
         const move: ValidMove = { from: selectedNode, to: nodeId }
 
         if (isValidMove(gameState, move)) {
-          setIsAnimating(true)
-          setSelectedNode(null)
-          setHighlightedNodes([])
-          setHint(null)
-
-          // Save snapshot before the move
-          const snapshot = createSnapshot(gameState)
-
-          animationTimeoutRef.current = setTimeout(() => {
-            const prevState = gameStateRef.current
-            try {
-              const newState = makeMove(prevState, move)
-              if (newState.mustRemovePiece) {
-                // Mill formed: keep the snapshot until the removal completes
-                pendingUndoSnapshotRef.current = snapshot
-                setGameState(newState)
-              } else {
-                setGameState({ ...newState, undoHistory: [...prevState.undoHistory, snapshot] })
-              }
-            } catch {
-              // Illegal move: keep the current state
-            }
-            setIsAnimating(false)
-            animationTimeoutRef.current = null
-          }, TIMING.MOVE_ANIMATION_DELAY)
+          commitMove(move)
         } else {
           // Invalid move, deselect
           setSelectedNode(null)
@@ -306,11 +266,7 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
         }
       }
     },
-    [
-      gameState,
-      selectedNode,
-      isAnimating,
-    ]
+    [gameState, selectedNode, isAnimating, commitMove]
   )
 
   /**

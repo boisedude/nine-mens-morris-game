@@ -1,151 +1,144 @@
 /**
- * Nine Men's Morris Node Component
- * Represents a single position on the board 
+ * One of the 24 points: a turned socket in the wood, the piece on it, and the
+ * marks the player needs (legal destination, last move, hint, removal, mill).
+ * Pointer input is handled by the board (so a piece can be dragged along a
+ * line); the point handles the keyboard.
  */
 
-import { memo, useState } from 'react'
+import { memo } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 import type { Player, NodeId, Position } from '@/types/morris.types'
 import { Piece } from './Piece'
-import { NODE_RADIUS } from '@/lib/boardLayout'
+
+/** How the piece on this point arrived, so it can animate into place. */
+export type Arrival =
+  | { kind: 'place'; key: number }
+  | { kind: 'slide' | 'fly'; dx: number; dy: number; key: number }
 
 interface NodeProps {
   id: NodeId
   position: Position
   piece: Player | null
-  onClick: (nodeId: NodeId) => void
+  opponentName: string
+  onActivate: (nodeId: NodeId) => void
   isHighlighted: boolean
   isSelected: boolean
   isRemovable: boolean
-  isInMill: boolean
-  isHint?: boolean
+  isHint: boolean
+  isLastTo: boolean
+  isLastFrom: boolean
+  isDecisive: boolean
+  isBlocked: boolean
+  isDragOrigin: boolean
+  arrival: Arrival | null
   disabled: boolean
 }
-
-const SAGEBRUSH = '#b5ca9b'
 
 export const Node = memo(function Node({
   id,
   position,
   piece,
-  onClick,
+  opponentName,
+  onActivate,
   isHighlighted,
   isSelected,
   isRemovable,
-  isInMill,
-  isHint = false,
+  isHint,
+  isLastTo,
+  isLastFrom,
+  isDecisive,
+  isBlocked,
+  isDragOrigin,
+  arrival,
   disabled,
 }: NodeProps) {
-  const [isHovered, setIsHovered] = useState(false)
-  const [isFocused, setIsFocused] = useState(false)
-
-  const handleClick = () => {
-    if (!disabled) {
-      onClick(id)
-    }
-  }
-
-  const handleKeyDown = (event: React.KeyboardEvent) => {
+  const handleKeyDown = (event: KeyboardEvent) => {
     if (!disabled && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
-      onClick(id)
+      onActivate(id)
     }
   }
 
-  // Generate accessible label
-  const nodeLabel = piece
-    ? `${id}: ${piece === 1 ? 'White' : 'Black'} piece${isSelected ? ', selected' : ''}${isRemovable ? ', can be removed' : ''}`
+  const owner = piece === 1 ? 'your piece' : `${opponentName}'s piece`
+  let label = piece
+    ? `${id}: ${owner}${isSelected ? ', selected' : ''}${isRemovable ? ', can be removed' : ''}`
     : isHighlighted
-      ? `${id}: valid move destination`
+      ? `${id}: empty, you can move here`
       : `${id}: empty`
-  const fullLabel = isHint ? `${nodeLabel}, hint` : nodeLabel
+  if (isHint) label += ', hint'
 
   const isClickable = !disabled && (piece !== null || isHighlighted || isRemovable)
 
+  const arrivalClass = arrival
+    ? arrival.kind === 'place'
+      ? 'morris-place'
+      : arrival.kind === 'slide'
+        ? 'morris-slide'
+        : 'morris-fly'
+    : ''
+  const arrivalStyle =
+    arrival && arrival.kind !== 'place'
+      ? ({ '--dx': `${arrival.dx}px`, '--dy': `${arrival.dy}px` } as CSSProperties)
+      : undefined
+
   return (
-    <g transform={`translate(${position.x}, ${position.y})`}>
     <g
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocus={(e) => setIsFocused(e.currentTarget.matches(':focus-visible'))}
-      onBlur={() => setIsFocused(false)}
-      style={{
-        cursor: isClickable ? 'pointer' : 'default',
-        transition: 'transform 0.15s ease-out',
-        transform: isHovered && isClickable ? 'scale(1.05)' : 'scale(1)',
-      }}
-      className="outline-none"
+      transform={`translate(${position.x} ${position.y})`}
+      className={`morris-node${isClickable ? ' is-clickable' : ''}`}
       role="button"
-      aria-label={fullLabel}
+      aria-label={label}
       aria-pressed={isSelected}
+      aria-disabled={!isClickable}
       tabIndex={isClickable ? 0 : -1}
+      onKeyDown={handleKeyDown}
     >
-      {/* Invisible hit area so a node is a comfortable tap target (about 44px on a phone) */}
-      <circle r={25} fill="transparent" />
+      {/* Focus ring for the keyboard (CSS shows it on :focus-visible only) */}
+      <circle className="morris-focus" r={29} />
 
-      {/* Keyboard focus ring */}
-      {isFocused && isClickable && (
-        <circle r={NODE_RADIUS + 7} fill="none" stroke={SAGEBRUSH} strokeWidth={1.5} strokeDasharray="3 3" />
-      )}
+      {/* The socket: shadow at the top edge, light at the lower lip */}
+      <circle r={8} fill="url(#morris-socket)" />
+      <circle r={5.4} cy={0.8} fill="url(#morris-socket-floor)" />
 
-      {/* Empty node: a shallow disc cut into the wood */}
-      <circle
-        r={NODE_RADIUS - 4}
-        fill={piece ? 'transparent' : '#6f5233'}
-        stroke="#3d2a18"
-        strokeWidth={1}
-      />
+      {/* The point the last move left */}
+      {isLastFrom && !piece && <circle className="morris-last-from" r={8.5} />}
 
-      {/* Static ring: valid destination, selected piece, removable piece */}
-      {(isHighlighted || isSelected || isRemovable) && (
-        <circle
-          r={NODE_RADIUS + 3}
-          fill="none"
-          stroke={SAGEBRUSH}
-          strokeWidth={isSelected ? 3 : 2}
-        />
-      )}
+      {/* Where the selected piece can go */}
+      {isHighlighted && !piece && <circle className="morris-target" r={7.5} />}
 
-      {/* Hint: a wider static ring outside the others */}
-      {isHint && <circle r={NODE_RADIUS + 5} fill="none" className="morris-hint-ring" />}
-
-      {/* Mill: thin ring around each piece in the last mill */}
-      {isInMill && piece && !isSelected && !isRemovable && (
-        <circle r={NODE_RADIUS + 3} fill="none" stroke={SAGEBRUSH} strokeWidth={1} />
-      )}
-
-      {/* Piece */}
       {piece && (
-        <foreignObject
-          x={-NODE_RADIUS}
-          y={-NODE_RADIUS}
-          width={NODE_RADIUS * 2}
-          height={NODE_RADIUS * 2}
-          className="overflow-visible"
-        >
-          <div className="flex items-center justify-center w-full h-full">
-            <Piece
-              player={piece}
-              isSelected={isSelected}
-              isRemovable={isRemovable}
-              isInMill={isInMill}
-            />
-          </div>
-        </foreignObject>
+        <g className={isDragOrigin ? 'morris-drag-origin' : isBlocked ? 'morris-blocked' : undefined}>
+          <g
+            key={arrival ? arrival.key : 'still'}
+            className={`morris-piece ${arrivalClass}${isSelected ? ' is-lifted' : ''}`}
+            style={arrivalStyle}
+          >
+            <Piece player={piece} />
+            {isLastTo && <circle className="morris-last-dot" r={3.2} />}
+          </g>
+        </g>
       )}
 
-      {/* Node label */}
-      <text
-        y={NODE_RADIUS + 12}
-        textAnchor="middle"
-        fontSize="8"
-        fill="rgba(245, 230, 211, 0.6)"
-        className="select-none pointer-events-none"
-      >
+      {isDecisive && piece && <circle className="morris-decisive" r={24.5} />}
+      {isSelected && <circle className="morris-selected" r={24.5} />}
+      {isRemovable && (
+        <>
+          <circle className="morris-removable-keyline" r={24.5} />
+          <circle className="morris-removable" r={24.5} />
+        </>
+      )}
+
+      {/* Hint: brass between two dark keylines, so it reads on the oak and on any piece */}
+      {isHint && (
+        <g className="morris-hint">
+          <circle r={28.5} className="morris-hint-dark" strokeWidth={7} />
+          <circle r={28.5} className="morris-hint-brass" strokeWidth={3.5} />
+        </g>
+      )}
+
+      {/* Point label, burned quietly into the wood */}
+      <text className="morris-label" x={15} y={28} aria-hidden="true">
         {id}
       </text>
-    </g>
     </g>
   )
 })

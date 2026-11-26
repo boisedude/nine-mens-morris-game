@@ -39,13 +39,11 @@ export function MorrisGame() {
   const {
     gameState,
     isAnimating,
-    isAIThinking,
     handleNodeClick,
     startNewGame,
     isHighlighted,
     isNodeSelected,
     isRemovable,
-    isInLastMill,
     canUndo,
     undoMove,
     canHint,
@@ -139,8 +137,8 @@ export function MorrisGame() {
         }
       }
 
-      // Use setTimeout to avoid cascading renders from direct setState in effect
-      setTimeout(() => setShowVictoryDialog(true), 0)
+      // A short beat first, so the final position and the deciding mill are seen
+      setTimeout(() => setShowVictoryDialog(true), TIMING.GAME_OVER_DIALOG_DELAY)
     }
 
     prevStatusRef.current = gameState.status
@@ -192,7 +190,7 @@ export function MorrisGame() {
     [gameState.difficulty, gameInProgress, switchOpponent]
   )
 
-  // Keyboard shortcut for Undo (U key)
+  // Keyboard shortcuts: U to undo, H for a hint
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       // Don't interfere with typing in inputs
@@ -208,31 +206,44 @@ export function MorrisGame() {
         event.preventDefault()
         undoMove()
       }
+      if ((event.key === 'h' || event.key === 'H') && canHint) {
+        event.preventDefault()
+        showHint()
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [canUndo, undoMove])
+  }, [canUndo, undoMove, canHint, showHint])
 
   const opponent = character.name
-  const inPlacement = gameState.phase === 'placement'
-  const turnText =
-    gameState.status === 'won'
-      ? gameState.winner === 1
-        ? 'You won'
-        : `${opponent} won`
-      : gameState.status === 'draw'
-        ? 'Draw'
-        : gameState.currentPlayer === 2
-          ? `${opponent} is thinking`
-          : gameState.mustRemovePiece
-            ? 'Mill! Remove a piece'
-            : inPlacement
-              ? 'Your turn: place a piece'
-              : 'Your turn: move a piece'
-  const turnActive =
-    gameState.status !== 'playing' ? 'over' : gameState.currentPlayer === 1 ? 'you' : 'opponent'
-  const showHand = gameState.status === 'playing' && inPlacement
+  const playing = gameState.status === 'playing'
+  let turnText: string
+  if (gameState.status === 'won') {
+    turnText = gameState.winner === 1 ? 'You won' : `${opponent} won`
+  } else if (gameState.status === 'draw') {
+    turnText = 'Draw'
+  } else if (gameState.currentPlayer === 2) {
+    turnText = `${opponent} is thinking`
+  } else if (gameState.mustRemovePiece) {
+    turnText = `Mill: remove one of ${opponent}'s pieces`
+  } else if (gameState.phase === 'placement') {
+    turnText = 'Place a piece'
+  } else if (gameState.phase === 'flying') {
+    turnText = 'You can fly: move anywhere'
+  } else {
+    turnText = 'Move a piece'
+  }
+  const turnActive = !playing ? 'over' : gameState.currentPlayer === 1 ? 'you' : 'opponent'
+
+  const hand = (player: 1 | 2, count: number) => (
+    <div className="morris-hand" data-player={player}>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} aria-hidden="true" />
+      ))}
+      {count > 0 && <span className="sr-only">{count} in hand</span>}
+    </div>
+  )
 
   return (
     <div className="arcade-page">
@@ -282,19 +293,24 @@ export function MorrisGame() {
       </header>
 
       <main className="arcade-stage">
-        <div className="arcade-score" aria-live="polite">
+        <div className="arcade-score morris-score" role="status" aria-live="polite">
           <div>
             <strong>{gameState.player1PiecesOnBoard}</strong>
             You
-            {showHand && <span className="block text-xs">{gameState.player1PiecesInHand} in hand</span>}
+            {hand(1, gameState.player1PiecesInHand)}
           </div>
           <div className="arcade-turn" data-active={turnActive}>
             {turnText}
           </div>
-          <div>
-            <strong>{gameState.player2PiecesOnBoard}</strong>
-            {opponent}
-            {showHand && <span className="block text-xs">{gameState.player2PiecesInHand} in hand</span>}
+          <div className="flex flex-col items-end">
+            <div className="arcade-player flex-row-reverse">
+              <img className="arcade-avatar" data-character={character.id} src={character.avatar} alt="" />
+              <div>
+                <strong>{gameState.player2PiecesOnBoard}</strong>
+                {opponent}
+              </div>
+            </div>
+            {hand(2, gameState.player2PiecesInHand)}
           </div>
         </div>
 
@@ -305,11 +321,16 @@ export function MorrisGame() {
             isHighlighted={isHighlighted}
             isNodeSelected={isNodeSelected}
             isRemovable={isRemovable}
-            isInLastMill={isInLastMill}
-            lastFormedMill={gameState.lastFormedMill}
             hintNodes={hintNodes}
-            disabled={isAnimating || gameState.status !== 'playing'}
+            lastMove={gameState.lastMove}
+            status={gameState.status}
+            winner={gameState.winner}
+            opponentName={opponent}
+            disabled={isAnimating || !playing || gameState.currentPlayer !== 1}
           />
+        </div>
+        <div className="sr-only" role="status" aria-live="polite" data-testid="hint-text">
+          {hintText}
         </div>
 
         <GameControls
@@ -320,11 +341,7 @@ export function MorrisGame() {
           canUndo={canUndo()}
           onHint={showHint}
           canHint={canHint}
-          disabled={isAnimating || isAIThinking}
         />
-        <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite" data-testid="hint-text">
-          {hintText}
-        </p>
       </main>
 
       {pendingDifficulty && (
@@ -335,7 +352,7 @@ export function MorrisGame() {
                 Play {getCharacterById(DIFFICULTY_TO_ID[pendingDifficulty]).name} instead?
               </DialogTitle>
               <DialogDescription>
-                This ends the current game and starts a new one. It will not count toward any record.
+                This ends the current game without a result and starts a new one.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2 sm:justify-end">
@@ -350,7 +367,7 @@ export function MorrisGame() {
                 New game
               </Button>
               <Button className="h-11" variant="ghost" onClick={() => setPendingDifficulty(null)}>
-                Keep playing
+                Cancel
               </Button>
             </DialogFooter>
           </DialogContent>

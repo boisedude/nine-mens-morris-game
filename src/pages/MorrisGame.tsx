@@ -24,9 +24,8 @@ import { useNineMensMorrisGame } from '@/hooks/useNineMensMorrisGame'
 import { useLeaderboard } from '@/hooks/useLeaderboard'
 import { useGameAudio } from '@/hooks/useGameAudio'
 import { useCharacterSelection, getDifficultyFromUrl } from '@/hooks/useCharacterSelection'
-import { useBentleyStats } from '@/hooks/useBentleyStats'
 import { ArrowLeftIcon, VolumeIcon, VolumeOffIcon, HelpIcon } from '@shared/icons'
-import { countMills } from '@/lib/morrisRules'
+import { drawReason } from '@/lib/morrisRules'
 import { TIMING } from '@/lib/constants'
 import type { Difficulty, GameStatus } from '@/types/morris.types'
 
@@ -53,11 +52,6 @@ export function MorrisGame() {
   } = useNineMensMorrisGame(initialDifficulty)
 
   const { character, changeCharacter } = useCharacterSelection(initialDifficulty)
-  const {
-    recordBentleyWin,
-    recordBentleyLoss,
-    recordBentleyDraw,
-  } = useBentleyStats()
   const { stats, recordWin, recordLoss, recordDraw, updatePlayerName, resetStats } = useLeaderboard()
   const { playPlace, playMove, playMill, playRemove, playVictory, playDefeat, playDraw, isMuted, toggleMute } =
     useGameAudio()
@@ -102,64 +96,48 @@ export function MorrisGame() {
   useEffect(() => {
     if (prevStatusRef.current === 'playing' && gameState.status !== 'playing') {
       // Calculate stats
-      const playerMills = countMills(gameState.board, 1)
-      const piecesRemoved = gameState.moveHistory.filter(
-        m => m.removedPiece && m.player === 1
-      ).length
-      const moveCount = gameState.moveHistory.length
-      const isPerfect = gameState.winner === 1 && gameState.player2PiecesOnBoard <= 2
+      const playerMoves = gameState.moveHistory.filter(m => m.player === 1)
+      const playerMills = playerMoves.filter(m => m.formedMill).length
+      const piecesRemoved = playerMoves.filter(m => m.removedPiece).length
+      // A perfect game: won without losing a single piece
+      const isPerfect = !gameState.moveHistory.some(m => m.player === 2 && m.removedPiece)
 
       if (gameState.status === 'won') {
         if (gameState.winner === 1) {
           // Player wins
           playVictory()
-          recordWin(playerMills, piecesRemoved, isPerfect, moveCount)
-
-          if (gameState.difficulty === 'hard') {
-            recordBentleyWin(playerMills, isPerfect, moveCount)
-          }
+          recordWin(playerMills, piecesRemoved, isPerfect, playerMoves.length)
         } else if (gameState.winner === 2) {
           // AI wins
           playDefeat()
           recordLoss(playerMills, piecesRemoved)
-
-          if (gameState.difficulty === 'hard') {
-            const wasClose = gameState.player1PiecesOnBoard >= 3
-            recordBentleyLoss(playerMills, wasClose)
-          }
         }
       } else if (gameState.status === 'draw') {
         playDraw()
         recordDraw(playerMills, piecesRemoved)
-
-        if (gameState.difficulty === 'hard') {
-          recordBentleyDraw(playerMills)
-        }
       }
-
-      // A short beat first, so the final position and the deciding mill are seen
-      setTimeout(() => setShowVictoryDialog(true), TIMING.GAME_OVER_DIALOG_DELAY)
     }
 
     prevStatusRef.current = gameState.status
   }, [
     gameState.status,
     gameState.winner,
-    gameState.difficulty,
-    gameState.player1PiecesOnBoard,
-    gameState.player2PiecesOnBoard,
     gameState.moveHistory,
-    gameState.board,
     playVictory,
     playDefeat,
     playDraw,
     recordWin,
     recordLoss,
     recordDraw,
-    recordBentleyWin,
-    recordBentleyLoss,
-    recordBentleyDraw,
   ])
+
+  // A short beat first, so the final position and the deciding mill are seen.
+  // Starting a new game in that moment cancels it.
+  useEffect(() => {
+    if (gameState.status === 'playing') return
+    const timer = setTimeout(() => setShowVictoryDialog(true), TIMING.GAME_OVER_DIALOG_DELAY)
+    return () => clearTimeout(timer)
+  }, [gameState.status])
 
   const handleNewGame = useCallback(() => {
     setShowVictoryDialog(false)
@@ -190,9 +168,12 @@ export function MorrisGame() {
     [gameState.difficulty, gameInProgress, switchOpponent]
   )
 
+  const dialogOpen = showVictoryDialog || showLeaderboard || showTutorial || pendingDifficulty !== null
+
   // Keyboard shortcuts: U to undo, H for a hint
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (dialogOpen || event.ctrlKey || event.metaKey || event.altKey) return
       // Don't interfere with typing in inputs
       if (
         event.target instanceof HTMLInputElement ||
@@ -214,7 +195,7 @@ export function MorrisGame() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [canUndo, undoMove, canHint, showHint])
+  }, [dialogOpen, canUndo, undoMove, canHint, showHint])
 
   const opponent = character.name
   const playing = gameState.status === 'playing'
@@ -316,6 +297,8 @@ export function MorrisGame() {
 
         <div id="game-board" className="flex w-full justify-center">
           <Board
+            placing={gameState.phase === 'placement' && !gameState.mustRemovePiece}
+            canSelect={gameState.phase !== 'placement' && !gameState.mustRemovePiece}
             board={gameState.board}
             onNodeClick={handleNodeClick}
             isHighlighted={isHighlighted}
@@ -378,6 +361,7 @@ export function MorrisGame() {
         <VictoryDialog
           open={showVictoryDialog}
           winner={gameState.winner}
+          drawReason={gameState.status === 'draw' ? drawReason(gameState) : undefined}
           character={character}
           stats={stats}
           onPlayAgain={handleNewGame}

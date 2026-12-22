@@ -52,7 +52,7 @@ function getSteps(opponent: string): TutorialStep[] {
     {
       title: 'Flying',
       description: `When you are down to three pieces you may move any piece to any empty point. ${opponent} gets the same power at three pieces.`,
-      tip: 'How to play is in the More menu whenever you want it again.',
+      tip: 'The game is a draw if the same position comes up three times, or if a game of 100 moves or more goes 20 moves without a capture.',
     },
   ]
 }

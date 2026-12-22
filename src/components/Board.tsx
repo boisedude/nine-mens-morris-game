@@ -42,6 +42,10 @@ interface BoardProps {
   winner: Player | null
   opponentName: string
   disabled?: boolean
+  /** The player is putting a piece on an empty point */
+  placing: boolean
+  /** The player is choosing one of their pieces to move */
+  canSelect: boolean
 }
 
 type Change =
@@ -184,6 +188,8 @@ export const Board = memo(function Board({
   winner,
   opponentName,
   disabled = false,
+  placing,
+  canSelect,
 }: BoardProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -324,6 +330,7 @@ export const Board = memo(function Board({
               isBlocked={blockedPlayer !== null && piece === blockedPlayer}
               isDragOrigin={!!drag?.active && drag.id === node.id}
               arrival={change?.kind === 'arrive' && change.at === node.id ? change.arrival : null}
+              canAct={!disabled && (piece === null ? placing : piece === 1 && canSelect)}
               disabled={disabled}
             />
           )

@@ -265,6 +265,15 @@ function nextPositionKeys(prev: GameState, newState: GameState, captured: boolea
 // Maximum moves before declaring a draw (to prevent infinite games)
 const MAX_MOVES_BEFORE_DRAW = 100
 
+/** Why a drawn game ended, in the player's words */
+export function drawReason(state: GameState): string {
+  const key = positionKey(state.board, state.currentPlayer)
+  const seen = state.positionKeys?.filter(k => k === key).length ?? 0
+  return seen >= 3
+    ? 'The same position came up three times.'
+    : 'A long game with no piece taken in the last 20 moves.'
+}
+
 /**
  * Checks if the game is over
  */
@@ -507,13 +516,6 @@ export function makeMove(
     phase,
     validMoves,
   }
-}
-
-/**
- * Gets the count of mills formed by a player
- */
-export function countMills(board: Board, player: Player): number {
-  return getPlayerMills(board, player).length
 }
 
 /**

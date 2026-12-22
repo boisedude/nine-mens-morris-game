@@ -18,7 +18,8 @@ import {
   countPiecesOnBoard,
   checkGameOver,
   makeMove,
-  countMills,
+  drawReason,
+  positionKey,
   isValidMove,
   getAllNodeIds,
 } from '@/lib/morrisRules'
@@ -1126,38 +1127,6 @@ describe('morrisRules', () => {
     })
   })
 
-  describe('countMills', () => {
-    it('should return 0 for no mills', () => {
-      const board = createEmptyBoard()
-      board.set('a7', 1)
-      board.set('d7', 1)
-
-      expect(countMills(board, 1)).toBe(0)
-    })
-
-    it('should count single mill', () => {
-      const board = createEmptyBoard()
-      board.set('a7', 1)
-      board.set('d7', 1)
-      board.set('g7', 1)
-
-      expect(countMills(board, 1)).toBe(1)
-    })
-
-    it('should count multiple mills', () => {
-      const board = createEmptyBoard()
-      // First mill
-      board.set('a7', 1)
-      board.set('d7', 1)
-      board.set('g7', 1)
-      // Second mill
-      board.set('a4', 1)
-      board.set('a1', 1)
-
-      expect(countMills(board, 1)).toBe(2)
-    })
-  })
-
   describe('isValidMove', () => {
     it('should return true for valid move in validMoves', () => {
       const state = createInitialGameState()
@@ -1261,5 +1230,14 @@ describe('morrisRules', () => {
     it('should have 16 mill patterns', () => {
       expect(MILL_PATTERNS).toHaveLength(16)
     })
+  })
+})
+
+describe('drawReason', () => {
+  it('tells repetition apart from a long game without captures', () => {
+    const state = createInitialGameState()
+    const key = positionKey(state.board, state.currentPlayer)
+    expect(drawReason({ ...state, positionKeys: [key, key, key] })).toMatch(/three times/)
+    expect(drawReason({ ...state, positionKeys: [key] })).toMatch(/last 20 moves/)
   })
 })

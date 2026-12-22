@@ -20,32 +20,28 @@ import type { Character } from '@shared/characters'
 interface VictoryDialogProps {
   open: boolean
   winner: Player | null
+  /** Why the game was drawn; only set for a draw */
+  drawReason?: string
   stats: LeaderboardEntry
   onPlayAgain: () => void
   onClose: () => void
   character: Character
 }
 
-const DRAW_LINES = [
-  'Neither side could find a winning move.',
-  'Nobody wins this one. Try again?',
-  'Dead even. One more?',
-]
-
 /** Picked inside useMemo so the line stays fixed while the dialog is open */
 function selectRandomItem<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-export function VictoryDialog({ open, winner, stats, onPlayAgain, onClose, character }: VictoryDialogProps) {
+export function VictoryDialog({ open, winner, drawReason, stats, onPlayAgain, onClose, character }: VictoryDialogProps) {
   const isDraw = winner === null
 
   const catchphrase = useMemo(() => {
-    if (isDraw) return selectRandomItem(DRAW_LINES)
+    if (isDraw) return drawReason
     return selectRandomItem(
       winner === 1 ? character.catchphrases.playerWins : character.catchphrases.characterWins
     )
-  }, [isDraw, winner, character])
+  }, [isDraw, drawReason, winner, character])
 
   const art = winner === 1 ? character.loseImage : winner === 2 ? character.winImage : character.playAgainImage
 

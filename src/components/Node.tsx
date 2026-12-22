@@ -31,6 +31,8 @@ interface NodeProps {
   isBlocked: boolean
   isDragOrigin: boolean
   arrival: Arrival | null
+  /** The player can place here, or pick up the piece that is here */
+  canAct: boolean
   disabled: boolean
 }
 
@@ -50,6 +52,7 @@ export const Node = memo(function Node({
   isBlocked,
   isDragOrigin,
   arrival,
+  canAct,
   disabled,
 }: NodeProps) {
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -67,7 +70,7 @@ export const Node = memo(function Node({
       : `${id}: empty`
   if (isHint) label += ', hint'
 
-  const isClickable = !disabled && (piece !== null || isHighlighted || isRemovable)
+  const isClickable = !disabled && (canAct || isHighlighted || isRemovable)
 
   const arrivalClass = arrival
     ? arrival.kind === 'place'
@@ -91,6 +94,10 @@ export const Node = memo(function Node({
       aria-disabled={!isClickable}
       tabIndex={isClickable ? 0 : -1}
       onKeyDown={handleKeyDown}
+      // Pointers are handled by the board; a click with no pointer behind it is a screen reader
+      onClick={event => {
+        if (isClickable && event.detail === 0) onActivate(id)
+      }}
     >
       {/* Focus ring for the keyboard (CSS shows it on :focus-visible only) */}
       <circle className="morris-focus" r={29} />

@@ -350,7 +350,7 @@ export function MorrisGame() {
                 New game
               </Button>
               <Button className="h-11" variant="ghost" onClick={() => setPendingDifficulty(null)}>
-                Cancel
+                Keep playing
               </Button>
             </DialogFooter>
           </DialogContent>

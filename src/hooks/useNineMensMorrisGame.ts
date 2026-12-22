@@ -4,7 +4,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import type { GameState, Difficulty, NodeId, ValidMove, GameStateSnapshot } from '@/types/morris.types'
+import type { GameState, Difficulty, Move, NodeId, ValidMove, GameStateSnapshot } from '@/types/morris.types'
 import type { EngineMove } from '@/lib/engine'
 import {
   createInitialGameState,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/morrisRules'
 import { requestAIMove, requestHint } from '@/lib/aiClient'
 import { TIMING } from '@/lib/constants'
+import { clearSavedMoves, nextStarter, resumeSavedMoves, syncSavedMoves, type SavedMoves } from '@shared/savedGame'
 
 /**
  * Creates a snapshot of the current game state for undo functionality
@@ -37,6 +38,28 @@ function createSnapshot(state: GameState): GameStateSnapshot {
   }
 }
 
+/**
+ * Rebuilds an unfinished game from its moves, with an undo step before each of the
+ * player's. A mill whose removal was still to come is left out, to be played again.
+ */
+function replay(difficulty: Difficulty, { starter, moves }: SavedMoves<Move>): GameState {
+  let state = createInitialGameState('pvc', difficulty, starter)
+  const play = (from: GameState, move: ValidMove) => {
+    if (!isValidMove(from, move)) throw new Error('Illegal move in saved game')
+    return makeMove(from, move)
+  }
+  for (const { from, to, removedPiece } of moves) {
+    const before = state
+    let next = play(before, { from, to })
+    if (next.mustRemovePiece) {
+      if (!removedPiece) break
+      next = play(next, { from: null, to: removedPiece })
+    }
+    state = before.currentPlayer === 1 ? { ...next, undoHistory: [...before.undoHistory, createSnapshot(before)] } : next
+  }
+  return state
+}
+
 /** A suggested move, tied to the exact state it was computed for */
 interface Hint {
   state: GameState
@@ -51,9 +74,17 @@ export function describeHint(move: EngineMove): string {
 }
 
 export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') {
-  const [gameState, setGameState] = useState<GameState>(() =>
-    createInitialGameState('pvc', initialDifficulty)
+  const [gameState, setGameState] = useState<GameState>(
+    () =>
+      resumeSavedMoves<Move, GameState>('nine-mens-morris', initialDifficulty, saved => replay(initialDifficulty, saved)) ??
+      createInitialGameState('pvc', initialDifficulty)
   )
+
+  // Keep an unfinished game so a reload does not lose it
+  useEffect(() => {
+    syncSavedMoves('nine-mens-morris', gameState)
+  }, [gameState])
+
   const [selectedNode, setSelectedNode] = useState<NodeId | null>(null)
   const [isAnimating, setIsAnimating] = useState(false)
   const [highlightedNodes, setHighlightedNodes] = useState<NodeId[]>([])
@@ -287,14 +318,16 @@ export function useNineMensMorrisGame(initialDifficulty: Difficulty = 'medium') 
     aiGenerationRef.current++
     pendingUndoSnapshotRef.current = null
 
-    setGameState(createInitialGameState('pvc', difficulty ?? gameState.difficulty))
+    clearSavedMoves('nine-mens-morris', gameState.difficulty)
+    const nextDifficulty = difficulty ?? gameState.difficulty
+    setGameState(createInitialGameState('pvc', nextDifficulty, nextStarter(gameState, nextDifficulty)))
     setHint(null)
     setIsHintLoading(false)
     setSelectedNode(null)
     setHighlightedNodes([])
     setIsAnimating(false)
     setIsAIThinking(false)
-  }, [gameState.difficulty])
+  }, [gameState])
 
   /**
    * Changes difficulty level

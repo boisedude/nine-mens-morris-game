@@ -329,14 +329,15 @@ export function checkGameOver(state: GameState): {
  */
 export function createInitialGameState(
   mode: 'pvp' | 'pvc' = 'pvc',
-  difficulty: Difficulty = 'medium'
+  difficulty: Difficulty = 'medium',
+  starter: Player = 1
 ): GameState {
   const board = createEmptyBoard()
   const validMoves = getValidPlacements(board)
 
   return {
     board,
-    currentPlayer: 1,
+    currentPlayer: starter,
     phase: 'placement',
     status: 'playing',
     winner: null,
